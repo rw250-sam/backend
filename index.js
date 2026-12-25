@@ -7,6 +7,14 @@ import analytics from './src/routes/analytics.js'
 import adminAccounts from './src/routes/adminAccounts.js'
 
 const app = express()
+
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    message: 'Form8 Studio backend is running',
+  })
+})
+
 app.set('trust proxy', process.env.RENDER === 'true' ? 1 : false)
 app.use(helmet())
 const allowedOrigins = process.env.ALLOWED_ORIGINS
