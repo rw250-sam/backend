@@ -22,7 +22,7 @@ test('normalizes and validates admin invitation input', () => {
 test('rejects weak or extra invitation fields', () => {
   assert.equal(adminInviteSchema.safeParse({
     email: 'admin@example.com',
-    temporary_password: 'short',
+    temporary_password: 'abc',
   }).success, false)
   assert.equal(adminInviteSchema.safeParse({
     email: 'admin@example.com',

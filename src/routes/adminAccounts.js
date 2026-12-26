@@ -87,7 +87,7 @@ function isDuplicateEmailError(error) {
 
 router.post('/', async (req, res) => {
   const parsed = adminInviteSchema.safeParse(req.body)
-  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email and a temporary password of at least 12 characters.' })
+  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email and a temporary password of at least 4 characters.' })
 
   return serializeMutation(async () => {
     let createdUser

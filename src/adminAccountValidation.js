@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const adminInviteSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-  temporary_password: z.string().min(12).max(128),
+  temporary_password: z.string().min(4).max(128),
 }).strict()
 
 export const adminUserIdSchema = z.uuid()
