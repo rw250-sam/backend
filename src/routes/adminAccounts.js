@@ -1,7 +1,13 @@
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { adminInviteSchema, adminUserIdSchema, extractBearerToken } from '../adminAccountValidation.js'
+import {
+  accountEmailChangeSchema,
+  adminInviteSchema,
+  adminUserIdSchema,
+  extractBearerToken,
+} from '../adminAccountValidation.js'
 import { supabaseAdmin } from '../supabaseAdminClient.js'
+import { createPasswordVerificationClient } from '../supabaseAuthClient.js'
 
 const router = Router()
 let mutationQueue = Promise.resolve()
@@ -51,6 +57,63 @@ router.use(rateLimit({
   message: { error: 'Too many account management requests. Try again later.' },
 }))
 router.use(requireAdmin)
+
+router.patch('/email', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password checks. Try again in 15 minutes.' },
+}), async (req, res) => {
+  const parsed = accountEmailChangeSchema.safeParse(req.body)
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Enter a valid new email and your current password.' })
+  }
+  if (!req.adminUser.email) {
+    return res.status(409).json({ error: 'This account does not have an email address to verify against.' })
+  }
+  if (parsed.data.email === req.adminUser.email?.toLowerCase()) {
+    return res.status(400).json({ error: 'Enter a different sign-in email address.' })
+  }
+
+  try {
+    const verifier = createPasswordVerificationClient()
+    const { data: verification, error: verificationError } = await verifier.auth.signInWithPassword({
+      email: req.adminUser.email,
+      password: parsed.data.current_password,
+    })
+    if (verificationError || verification.user?.id !== req.adminUser.id) {
+      return res.status(401).json({ error: 'The current password is incorrect.' })
+    }
+    if (!verification.session) {
+      return res.status(401).json({ error: 'Password verification did not complete. The email was not changed.' })
+    }
+
+    const { data, error } = await supabaseAdmin.auth.admin.updateUserById(req.adminUser.id, {
+      email: parsed.data.email,
+      email_confirm: true,
+    })
+    if (error) {
+      if (isDuplicateEmailError(error)) {
+        return res.status(409).json({ error: 'That email address is already in use.' })
+      }
+      reportFailure('Admin email update failed.', error)
+      return res.status(503).json({ error: 'The email could not be updated right now.' })
+    }
+    if (!data.user) return res.status(503).json({ error: 'The email could not be updated right now.' })
+
+    return res.json({
+      user: {
+        id: data.user.id,
+        email: data.user.email ?? parsed.data.email,
+        user_metadata: data.user.user_metadata ?? {},
+      },
+    })
+  } catch (error) {
+    reportFailure('Admin email update failed.', error)
+    return res.status(503).json({ error: 'The email could not be updated right now.' })
+  }
+})
 
 router.get('/', async (req, res) => {
   try {
